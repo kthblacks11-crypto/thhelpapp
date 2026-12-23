@@ -1,1 +1,18 @@
-﻿/* 07-settings-voucher.css */
+﻿/* 07. 품의서·예산·설정 스타일 */
+#section-settings .voucher-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+#section-settings .voucher-over-budget {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+  font-weight: 700;
+}/* 07-settings-voucher.css */

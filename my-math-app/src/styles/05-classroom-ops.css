@@ -1,1 +1,14 @@
-﻿/* 05-classroom-ops.css */
+﻿/* 05. 학급 운영 스타일 */
+#section-classroom .ops-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#section-classroom .ops-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}/* 05-classroom-ops.css */

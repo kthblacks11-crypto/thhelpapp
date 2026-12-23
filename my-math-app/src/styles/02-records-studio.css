@@ -1,1 +1,19 @@
-﻿/* 02-records-studio.css */
+﻿/* 02. 생기부·세특 작성/검토 스타일 */
+#section-records .records-layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+#section-records .records-counter {
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+@media (max-width: 900px) {
+  #section-records .records-layout {
+    grid-template-columns: 1fr;
+  }
+}/* 02-records-studio.css */

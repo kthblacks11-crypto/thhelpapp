@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>고등학교 업무도우미 (thhelpapp)</title>
+    <title>고등학교 업무 도우미 (thhelpapp)</title>
     <link rel="stylesheet" href="./src/style.css" />
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -12,24 +12,30 @@
   </head>
   <body>
     <header class="app-header">
-      <div class="brand">
-        <strong>thhelpapp</strong>
-        <span>교사 업무 도우미</span>
+      <div class="header-top-row">
+        <div class="brand">
+          <h1>고등학교 업무 도우미</h1>
+          <span>thhelpapp</span>
+        </div>
       </div>
-      <nav id="workspace-nav" class="nav-tabs" aria-label="주요 메뉴">
-        <button class="tab-btn active" data-section="official-doc">공문·계획서</button>
-        <button class="tab-btn" data-section="records">생기부·세특</button>
-        <button class="tab-btn" data-section="slides">수업·슬라이드</button>
-        <button class="tab-btn" data-section="classroom">학급 운영</button>
-        <button class="tab-btn" data-section="vault">프롬프트·양식</button>
-        <button class="tab-btn" data-section="settings">품의서·설정</button>
-      </nav>
-      <div class="auth-bar">
-        <button id="open-api-settings-btn" type="button">⚙️ API 키 설정</button>
-        <span id="user-info">로그인이 필요합니다.</span>
-        <button id="login-btn" type="button">구글 로그인</button>
-        <button id="logout-btn" type="button" style="display:none;">로그아웃</button>
-        <button id="delete-account-btn" type="button" style="display:none;">탈퇴</button>
+
+      <div class="header-bottom-row">
+        <nav id="workspace-nav" class="nav-tabs" aria-label="주요 메뉴">
+          <button class="tab-btn active" type="button" data-section="official-doc">공문·기안문</button>
+          <button class="tab-btn" type="button" data-section="records">생기부·세특</button>
+          <button class="tab-btn" type="button" data-section="slides">수업·슬라이드</button>
+          <button class="tab-btn" type="button" data-section="classroom">학급 운영</button>
+          <button class="tab-btn" type="button" data-section="vault">프롬프트·양식</button>
+          <button class="tab-btn" type="button" data-section="settings">품의서·설정</button>
+        </nav>
+
+        <div class="auth-bar">
+          <button id="open-api-settings-btn" type="button">⚙️ API 키 설정</button>
+          <span id="user-info">로그인이 필요합니다.</span>
+          <button id="login-btn" type="button">구글 로그인</button>
+          <button id="logout-btn" type="button" style="display:none;">로그아웃</button>
+          <button id="delete-account-btn" type="button" style="display:none;">탈퇴</button>
+        </div>
       </div>
     </header>
 
@@ -51,7 +57,7 @@
         <div style="background: #f8fafc; padding: 1.2rem; border-radius: 10px; border: 1px solid #cbd5e1; margin-bottom: 1.2rem; font-size: 0.92rem; line-height: 1.6;">
           <p style="margin-top: 0; font-weight: bold; color: #1e293b;">💡 API 키란 무엇인가요?</p>
           <p style="color: #475569; margin-bottom: 1rem;">
-            업무 도우미의 AI 기능(공문서 보완·생성, 세특 초안, 품의서 검토)을 개별 교사 계정으로 사용하기 위한 <strong>'개인 전용 출입증'</strong>입니다.
+            업무 도우미의 AI 기능(기안문 보완·작성, 세특 초안, 품의서 검토)을 개별 교사 계정으로 사용하기 위한 <strong>'개인 전용 출입증'</strong>입니다.
           </p>
 
           <div style="background: #fee2e2; padding: 0.9rem; border-radius: 8px; border: 1px solid #fca5a5; margin-bottom: 1rem;">
@@ -73,9 +79,16 @@
           </ol>
         </div>
 
-        <label style="display: block; margin-bottom: 0.4rem; font-weight: bold;">🔑 복사한 API 키 입력</label>
-        <input type="password" id="api-key-input" placeholder="이곳을 클릭하고 Ctrl+V 를 눌러 붙여넣으세요" style="width: 100%; padding: 0.75rem; border: 2px solid #cbd5e1; border-radius: 8px; margin-bottom: 0.9rem;" />
-        <button id="save-api-key-btn" class="tab-btn active" type="button" style="width: 100%; padding: 0.75rem;">설정 저장하고 업무 시작하기</button>
+        <label for="api-key-input" style="display: block; margin-bottom: 0.4rem; font-weight: bold;">🔑 복사한 API 키 입력</label>
+        <input
+          type="password"
+          id="api-key-input"
+          placeholder="이곳을 클릭하고 Ctrl+V 를 눌러 붙여넣으세요"
+          style="width: 100%; padding: 0.75rem; border: 2px solid #cbd5e1; border-radius: 8px; margin-bottom: 0.9rem;"
+        />
+        <button id="save-api-key-btn" class="tab-btn active" type="button" style="width: 100%; padding: 0.75rem;">
+          설정 저장하고 업무 시작하기
+        </button>
       </div>
     </div>
 

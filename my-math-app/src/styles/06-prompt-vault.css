@@ -1,1 +1,16 @@
-﻿/* 06-prompt-vault.css */
+﻿/* 06. 프롬프트·양식 보관함 스타일 */
+#section-vault .vault-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+#section-vault .vault-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}/* 06-prompt-vault.css */

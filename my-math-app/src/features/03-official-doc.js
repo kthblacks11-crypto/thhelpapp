@@ -2,23 +2,41 @@ import { postWorker } from "../core/worker-client.js";
 import { maskSensitiveText } from "../core/privacy-masker.js";
 import { runClientDocChecks } from "../rules/doc-rule-engine.js";
 
-const INITIAL_TEMPLATE = [
-  "제목: [기안 제목 입력]",
-  "수신: [담당 부서 또는 수신자 참조]",
+const INITIAL_DRAFT_TEMPLATE = [
+  "수신  [기관명(담당부서장) 또는 수신자 참조]",
+  "(경유) [해당 시 기재, 없으면 삭제]",
+  "제목  [간결·명확한 기안 제목]",
+  "관련  [문서번호(2026.12.23.)]",
   "",
-  "1. 추진 근거 및 목적",
-  "   가. ",
-  "2. 추진 내용",
-  "   가. 일시: ",
-  "   나. 장소: ",
-  "   다. 대상: ",
-  "3. 예산(해당 시)",
-  "   가. ",
+  "1. [추진 근거 및 목적 — 24시각제·0 생략 날짜(예: 2026.12.23.), 존칭 지양]",
+  "  가. [세부 추진 내용 — 기간은 물결표 붙여쓰기(예: 13:30~17:00)]",
+  "    1) [일시·장소(기관·건물·층·실)·대상(정식 직급)·유의사항]",
+  "      가) [예산·금액 표기 시: 금123,450원(금일십이만삼천사백오십원)]",
+  "2. [협조 또는 행정사항]",
   "",
-  "붙임  [붙임 자료명]",
-  "",
-  "  끝.",
+  "붙임  [기안문 첨부자료명 1부. ※ 1개일 때 연번 생략, 2개 이상이면 1. / 2.]  끝.",
 ].join("\n");
+
+const MODE_META = {
+  fill_missing: {
+    label: "보완 모드",
+    guide: "기존 기안문 초안의 누락 항목(수신 부서, 일시·장소·대상, 붙임·끝.)과 표기·날짜·금액 오류를 채워 완성본으로 다듬습니다.",
+    placeholder: "수정·보완할 기존 기안문 원문을 그대로 붙여넣으세요. (예: 수신처 누락, 08. 날짜, 워크샵/플랜카드 표기 등)",
+    outputIdle: "화살표(→)를 누르면 누락 항목과 규정이 반영된 기안문이 표시됩니다.",
+  },
+  generate_doc: {
+    label: "초안 작성 모드",
+    guide: "아직 기안문이 없는 상태에서 행사·업무 조건만 입력하면 공문서 작성 규칙에 맞춘 새 기안문 초안을 작성합니다.",
+    placeholder: "새로 작성할 기안 조건을 입력하세요. (예: 2026.12.28. 14:00 교직원 연수, 본관 3층 회의실, 교직원 40명, 붙임 안내문 1부)",
+    outputIdle: "화살표(→)를 누르면 입력 조건을 바탕으로 새 기안문 초안이 생성됩니다.",
+  },
+  validate_doc: {
+    label: "검수 모드",
+    guide: "상신 전 기안문의 어문·숫자·부호·두문/끝맺음 위반 항목을 감사(Audit)합니다. 원문 수정보다 위반 사유 확인에 초점을 둡니다.",
+    placeholder: "규정 위반 여부를 검사할 기안문 전문을 붙여넣으세요. (존칭, 괄호 띄어쓰기, 붙임 번호, 끝. 누락 등을 점검합니다.)",
+    outputIdle: "화살표(→)를 누르면 규정 위반 점검 결과와 수정 권고안이 표시됩니다.",
+  },
+};
 
 function formatResultPayload(res) {
   if (res.json && typeof res.json === "object" && res.json.draftText) {
@@ -26,12 +44,14 @@ function formatResultPayload(res) {
       draftText: res.json.draftText,
       missingItems: Array.isArray(res.json.missingItems) ? res.json.missingItems : [],
       changes: Array.isArray(res.json.changes) ? res.json.changes : [],
+      violations: Array.isArray(res.json.violations) ? res.json.violations : [],
     };
   }
   return {
     draftText: res.text || "",
     missingItems: [],
     changes: [],
+    violations: [],
   };
 }
 
@@ -41,32 +61,38 @@ export function initOfficialDoc() {
 
   el.innerHTML = `
     <div class="panel">
-      <h3>3. 공문·계획서 에디터 (좌우 변환)</h3>
+      <div class="official-header-bar">
+        <h3>3. 공문 기안문 에디터 (좌우 변환 · 계획서 분리)</h3>
+        <span id="doc-mode-badge" class="doc-kind-badge">보완 모드</span>
+      </div>
+
       <div class="official-toolbar">
         <select id="doc-mode">
           <option value="fill_missing">기존 기안문 보완 (MISSING_FILL)</option>
           <option value="generate_doc">초기 기안문 작성 (FROM_SCRATCH)</option>
-          <option value="validate_doc">규칙 위반 검수 (VALIDATE)</option>
+          <option value="validate_doc">규칙위반검수 (VALIDATE)</option>
         </select>
-        <button id="doc-template-btn" type="button">초기 양식 넣기</button>
+        <button id="doc-template-btn" type="button">기안문 초기 양식 넣기</button>
         <button id="doc-copy-btn" type="button">우측 기안문 복사</button>
       </div>
 
+      <div id="doc-mode-guide" class="doc-mode-guide" data-mode="fill_missing"></div>
+
       <div class="official-split">
         <div class="official-pane">
-          <strong>좌측: 기존 기안문 / 작성 조건</strong>
-          <textarea id="doc-input" placeholder="기존 기안문을 붙여넣거나, 작성할 행사·목적·일시·장소를 입력하세요."></textarea>
+          <strong>좌측: 기안 입력 / 원문</strong>
+          <textarea id="doc-input"></textarea>
           <div id="doc-flags"></div>
         </div>
 
         <div class="official-arrow-col">
           <button id="doc-convert-btn" class="official-convert-btn" type="button" title="규칙 적용 후 우측으로 변환">→</button>
-          <span id="doc-status" style="font-size:0.8rem;color:#475569;">대기</span>
+          <span id="doc-status" style="font-size:0.82rem;color:#475569;font-weight:600;">대기</span>
         </div>
 
-        <div class="official-pane">
-          <strong>우측: 규칙 반영 기안문</strong>
-          <div id="doc-output" class="official-output">화살표(→)를 누르면 규칙이 반영된 기안문이 표시됩니다.</div>
+        <div class="official-pane official-pane--output">
+          <strong>우측: 처리 결과</strong>
+          <div id="doc-output" class="official-output"></div>
         </div>
       </div>
 
@@ -75,6 +101,8 @@ export function initOfficialDoc() {
   `;
 
   const modeEl = document.getElementById("doc-mode");
+  const badgeEl = document.getElementById("doc-mode-badge");
+  const guideEl = document.getElementById("doc-mode-guide");
   const inputEl = document.getElementById("doc-input");
   const outputEl = document.getElementById("doc-output");
   const flagsEl = document.getElementById("doc-flags");
@@ -82,8 +110,25 @@ export function initOfficialDoc() {
   const statusEl = document.getElementById("doc-status");
   const convertBtn = document.getElementById("doc-convert-btn");
 
+  let hasConverted = false;
+
+  const syncModeUI = () => {
+    const meta = MODE_META[modeEl.value] || MODE_META.fill_missing;
+    badgeEl.textContent = meta.label;
+    guideEl.dataset.mode = modeEl.value;
+    guideEl.textContent = meta.guide;
+    inputEl.placeholder = meta.placeholder;
+    if (!hasConverted) {
+      outputEl.textContent = meta.outputIdle;
+    }
+  };
+
+  modeEl.addEventListener("change", syncModeUI);
+  syncModeUI();
+
   document.getElementById("doc-template-btn").addEventListener("click", () => {
-    inputEl.value = INITIAL_TEMPLATE;
+    inputEl.value = INITIAL_DRAFT_TEMPLATE;
+    inputEl.focus();
   });
 
   convertBtn.addEventListener("click", async () => {
@@ -101,7 +146,7 @@ export function initOfficialDoc() {
 
     const { masked, restore } = maskSensitiveText(raw);
     convertBtn.disabled = true;
-    statusEl.textContent = "변환 중...";
+    statusEl.textContent = "처리 중...";
 
     try {
       const res = await postWorker({
@@ -109,14 +154,23 @@ export function initOfficialDoc() {
         rulesOverride: ["rule1", "rule2", "rule4", "rule5", "official_format"],
         payload: {
           draftText: masked,
-          context: { mode, docKind: "official_draft", formatVersion: "2026-split" },
+          context: {
+            mode,
+            docKind: "official_draft_only",
+            excludePlanBody: true,
+            formatVersion: "2026-pdf-draft",
+          },
         },
       });
 
       const formatted = formatResultPayload(res);
+      hasConverted = true;
       outputEl.textContent = restore(formatted.draftText);
 
       const summaryLines = [];
+      if (formatted.violations.length) {
+        summaryLines.push(`위반 항목: ${formatted.violations.join(" / ")}`);
+      }
       if (formatted.missingItems.length) {
         summaryLines.push(`누락·확인 항목: ${formatted.missingItems.join(" / ")}`);
       }
@@ -132,6 +186,7 @@ export function initOfficialDoc() {
       statusEl.textContent = "완료";
     } catch (err) {
       if (err.message !== "API_KEY_CANCELLED") {
+        hasConverted = true;
         outputEl.textContent = `오류: ${err.message}`;
         statusEl.textContent = "오류";
       } else {
@@ -146,6 +201,6 @@ export function initOfficialDoc() {
     const text = outputEl.textContent || "";
     if (!text.trim()) return;
     await navigator.clipboard?.writeText(text);
-    alert("우측 기안문을 클립보드에 복사했습니다.");
+    alert("우측 결과를 클립보드에 복사했습니다.");
   });
 }

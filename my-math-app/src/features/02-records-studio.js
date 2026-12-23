@@ -27,7 +27,7 @@ const SUBJECT_COMPETENCIES = {
   정보: ["컴퓨팅 사고력", "알고리즘 설계", "데이터 활용", "디지털 윤리"],
 };
 
-// 1번 초기버전 기준 전체 항목 (인성 16, 교우 15, 학업 15) 유실 없이 복원
+// 인성 16, 교우 15, 학업 15 전체 유지
 const BEHAVIOR_CATEGORIES = {
   인성: [
     "감사하는 마음",
@@ -85,28 +85,32 @@ const BEHAVIOR_CATEGORIES = {
 
 const BEHAVIOR_GUIDELINES = [
   "생활기록부 작성 지침 준수: 학생 관찰·누가기록 기반 객관적 서술",
-  "특정 대학명·사교육·공인어학성적·부모 직업/지위 언급 금지",
-  "학생의 성장 과정과 공동체·학업 태도가 드러나도록 간결하게 작성",
+  "기안문/공문서 형식(관련, 수신, 가/나, 붙임, 제출합니다 등) 절대 금지",
+  "1~2문단(3~5문장) 줄글로 작성",
+  "특정 대학명·사교육·공인어학성적·부모 직업/지위·타인 비교/비하 금지",
 ];
 
-// 엑셀 기준 =LENB(셀)*2 - LEN(셀) 근사(한글 2바이트·영숫자 1바이트 기반)
+// 엑셀 기준 =LENB(셀)*2 - LEN(셀) 근사
 export function calcExcelLenbFormulaBytes(text = "") {
   const s = String(text || "");
   const len = s.length;
   let lenbApprox = 0;
   for (let i = 0; i < len; i++) {
-    const code = s.charCodeAt(i);
-    lenbApprox += code > 0x7f ? 2 : 1;
+    lenbApprox += s.charCodeAt(i) > 0x7f ? 2 : 1;
   }
   return Math.max(0, lenbApprox * 2 - len);
 }
 
 function escapeCsvCell(val) {
   const str = String(val ?? "");
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
+function escapeAttr(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;");
 }
 
 function parseCsvRows(text, mode) {
@@ -140,27 +144,51 @@ function parseCsvRows(text, mode) {
     cols.push(cur.trim());
     if (!cols[0] && !cols[1]) continue;
 
-    if (mode === "subject") {
-      rows.push({
-        no: cols[0] || String(i),
-        name: cols[1] || "",
-        perf: cols[2] || "",
-        logs: cols[3] || "",
-        level: cols[4] || "A",
-        aiDraft: cols[5] || "",
-        finalText: cols[6] || "",
-      });
-    } else {
-      rows.push({
-        no: cols[0] || String(i),
-        name: cols[1] || "",
-        logs: cols[2] || "",
-        aiDraft: cols[3] || "",
-        finalText: cols[4] || "",
-      });
-    }
+    rows.push(
+      mode === "subject"
+        ? {
+            no: cols[0] || String(i),
+            name: cols[1] || "",
+            perf: cols[2] || "",
+            logs: cols[3] || "",
+            level: cols[4] || "A",
+            aiDraft: cols[5] || "",
+            finalText: cols[6] || "",
+          }
+        : {
+            no: cols[0] || String(i),
+            name: cols[1] || "",
+            logs: cols[2] || "",
+            aiDraft: cols[3] || "",
+            finalText: cols[4] || "",
+          }
+    );
   }
   return rows;
+}
+
+function splitExistingChipsAndBase(logs = "", candidatePool = []) {
+  const raw = String(logs || "");
+  const lines = raw.split(/\r?\n/);
+  const selected = new Set();
+  const keptLines = [];
+
+  for (const line of lines) {
+    const parts = line
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length && parts.every((p) => candidatePool.includes(p))) {
+      parts.forEach((p) => selected.add(p));
+    } else {
+      keptLines.push(line);
+    }
+  }
+
+  return {
+    baseText: keptLines.join("\n").trim(),
+    selectedChips: selected,
+  };
 }
 
 export function initRecordsStudio() {
@@ -177,12 +205,13 @@ export function initRecordsStudio() {
     subjectStudents: [],
     lastBehaviorHash: "",
     lastSubjectHash: "",
-    modalTarget: null, // { mode, idx }
+    modalTarget: null,
+    modalBaseText: "",
     selectedChips: new Set(),
   };
 
   el.innerHTML = `
-    <div class="panel">
+    <div class="panel panel-wide">
       <div class="records-top-tabs">
         <button type="button" class="tab-btn active" data-subtab="behavior">행동특성 및 종합의견</button>
         <button type="button" class="tab-btn" data-subtab="subject">교과세부특기사항</button>
@@ -204,9 +233,7 @@ export function initRecordsStudio() {
       </div>
 
       <div class="records-filter-row">
-        <label>학교급
-          <select disabled><option selected>고등학교</option></select>
-        </label>
+        <label>학교급 <select disabled><option selected>고등학교</option></select></label>
         <label>학년
           <select id="rec-grade">
             <option value="1" selected>1학년</option>
@@ -214,7 +241,7 @@ export function initRecordsStudio() {
             <option value="3">3학년</option>
           </select>
         </label>
-        <label>반 <input type="text" id="rec-class" value="1" style="width:64px;" /></label>
+        <label>반 <input type="text" id="rec-class" value="1" style="width:68px;" /></label>
         <label id="rec-subject-wrap" style="display:none;">교과
           <select id="rec-subject">
             ${Object.keys(SUBJECT_COMPETENCIES)
@@ -235,20 +262,21 @@ export function initRecordsStudio() {
     </div>
 
     <div id="records-select-modal" class="modal" style="display:none;">
-      <div class="modal-content" style="max-width:740px;">
+      <div class="modal-content" style="max-width:820px;">
         <span class="close-btn" id="rec-modal-close">&times;</span>
         <h3 id="rec-modal-title" style="margin-top:0;">항목 선택 (중복 가능)</h3>
         <div id="rec-chip-groups"></div>
-        <label style="display:block; margin-top:12px; font-weight:700;">누가기록 입력 (직접 타이핑 가능)</label>
+        <label style="display:block; margin-top:12px; font-weight:700;">누가기록 입력 (직접 타이핑·수정 가능)</label>
         <textarea id="rec-modal-text" rows="4" style="width:100%; margin-top:6px;"></textarea>
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+          <button type="button" id="rec-modal-clear">선택 초기화</button>
           <button type="button" id="rec-modal-apply">선택 반영</button>
         </div>
       </div>
     </div>
 
     <div id="records-drawer-modal" class="modal" style="display:none;">
-      <div class="modal-content" style="max-width:560px;">
+      <div class="modal-content" style="max-width:580px;">
         <span class="close-btn" id="rec-drawer-close">&times;</span>
         <h3 id="rec-drawer-title" style="margin-top:0;">개인 서랍</h3>
         <div id="rec-drawer-list"></div>
@@ -297,15 +325,22 @@ export function initRecordsStudio() {
       : "저장 내역 없음(빈 양식)";
   };
 
+  const composeModalText = () => {
+    const chips = Array.from(state.selectedChips).join(", ");
+    const base = state.modalBaseText.trim();
+    if (base && chips) return `${base}\n${chips}`;
+    return base || chips;
+  };
+
   const generateOne = async (idx) => {
-    const list = currentStudents();
-    const st = list[idx];
+    const st = currentStudents()[idx];
     if (!st) return;
 
-    const sourceText =
-      activeSubTab === "subject"
-        ? `${st.perf || ""}\n${st.logs || ""}`.trim()
-        : (st.logs || "").trim();
+    const isSubject = activeSubTab === "subject";
+    const sourceText = isSubject
+      ? `${st.perf || ""}\n${st.logs || ""}`.trim()
+      : (st.logs || "").trim();
+
     if (!sourceText) {
       alert(`${st.name} 학생의 기록을 먼저 입력하세요.`);
       return;
@@ -313,25 +348,29 @@ export function initRecordsStudio() {
 
     const { masked, restore } = maskSensitiveText(sourceText);
     badge.textContent = `${st.name} AI 생성 중...`;
+
     try {
       const res = await postWorker({
         action: "generate_doc",
-        rulesOverride: ["rule1"],
+        drawer: isSubject ? "drawer_subject" : "drawer_behavior",
+        rulesOverride: [],
         payload: {
           draftText: masked,
           context: {
-            docKind: activeSubTab === "subject" ? "subject_seat" : "student_behavior_opinion",
+            docKind: isSubject ? "subject_seat" : "student_behavior_opinion",
+            outputFormat: "prose_only",
             schoolLevel: "고등학교",
-            subject: activeSubTab === "subject" ? state.subject : undefined,
-            evalLevel: activeSubTab === "subject" ? st.level : undefined,
+            subject: isSubject ? state.subject : undefined,
+            evalLevel: isSubject ? st.level : undefined,
             studentName: st.name,
             guidelines: BEHAVIOR_GUIDELINES,
           },
         },
       });
-      const text = restore(res.json?.draftText || res.text || "").trim();
-      st.aiDraft = text;
-      if (!st.finalText) st.finalText = text;
+
+      const out = restore(res.json?.draftText || res.text || "").trim();
+      st.aiDraft = out;
+      // 최종 칸에는 자동 반영하지 않음
       await persistLocal("AI 문장 생성됨");
       render();
     } catch (err) {
@@ -349,35 +388,47 @@ export function initRecordsStudio() {
 
     thead.innerHTML = isSubject
       ? `<tr>
-          <th style="width:58px;">번호</th>
-          <th style="width:88px;">이름</th>
+          <th style="width:62px;">번호</th>
+          <th style="width:116px;">이름</th>
           <th style="width:18%;">수행평가 기록</th>
           <th style="width:22%;">누가기록(역량·정의적 선택)</th>
           <th style="width:74px;">수준</th>
           <th style="width:19%;">
-            <div class="th-flex"><span>AI 생성</span><button type="button" class="mini-btn" id="rec-gen-all">↻ 전체</button></div>
+            <div class="th-flex"><span>AI 생성</span><button type="button" class="mini-btn" id="rec-gen-all">↻ 전체 생성</button></div>
           </th>
           <th style="width:19%;">
-            <div class="th-flex"><span>최종 작성</span><button type="button" class="mini-btn" id="rec-copy-all">✓ 복사</button></div>
-          </th>
-          <th style="width:48px;">삭제</th>
-        </tr>`
-      : `<tr>
-          <th style="width:64px;">번호</th>
-          <th style="width:96px;">이름</th>
-          <th style="width:24%;">행동특성 · 누가기록</th>
-          <th style="width:31%;">
-            <div class="th-flex"><span>AI 생성 문장</span><button type="button" class="mini-btn" id="rec-gen-all">↻ 전체 생성</button></div>
-          </th>
-          <th style="width:31%;">
-            <div class="th-flex"><span>선생님 최종 작성 문장</span><button type="button" class="mini-btn" id="rec-copy-all">✓ 전체 복사</button></div>
+            <div class="th-flex">
+              <span>최종 작성</span>
+              <span style="display:flex;gap:4px;">
+                <button type="button" class="mini-btn" id="rec-paste-all">⬇ 전체 붙여넣기</button>
+                <button type="button" class="mini-btn" id="rec-copy-all">✓ 복사</button>
+              </span>
+            </div>
           </th>
           <th style="width:52px;">삭제</th>
+        </tr>`
+      : `<tr>
+          <th style="width:66px;">번호</th>
+          <th style="width:120px;">이름</th>
+          <th style="width:24%;">행동특성 · 누가기록</th>
+          <th style="width:30%;">
+            <div class="th-flex"><span>AI 생성 문장</span><button type="button" class="mini-btn" id="rec-gen-all">↻ 전체 생성</button></div>
+          </th>
+          <th style="width:30%;">
+            <div class="th-flex">
+              <span>선생님 최종 작성 문장</span>
+              <span style="display:flex;gap:4px;">
+                <button type="button" class="mini-btn" id="rec-paste-all">⬇ 전체 붙여넣기</button>
+                <button type="button" class="mini-btn" id="rec-copy-all">✓ 전체 복사</button>
+              </span>
+            </div>
+          </th>
+          <th style="width:56px;">삭제</th>
         </tr>`;
 
     const list = currentStudents();
     if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="${isSubject ? 8 : 6}" style="text-align:center;padding:26px;color:#64748b;">등록된 학생이 없습니다. CSV 일괄 등록 또는 + 학생 추가를 눌러주세요.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${isSubject ? 8 : 6}" style="text-align:center;padding:28px;color:#64748b;">등록된 학생이 없습니다. CSV 일괄 등록 또는 + 학생 추가를 눌러주세요.</td></tr>`;
       return;
     }
 
@@ -385,10 +436,12 @@ export function initRecordsStudio() {
       .map((st, idx) => {
         const aiBytes = calcExcelLenbFormulaBytes(st.aiDraft);
         const finalBytes = calcExcelLenbFormulaBytes(st.finalText);
+        const nameCell = `<td><input type="text" class="name-input" data-field="name" data-idx="${idx}" value="${escapeAttr(st.name)}" placeholder="이름 입력" /></td>`;
+
         if (isSubject) {
-          return `<tr data-idx="${idx}">
+          return `<tr>
             <td class="center">${st.no}</td>
-            <td class="center"><strong>${st.name}</strong></td>
+            ${nameCell}
             <td><textarea class="cell-textarea compact-textarea" data-field="perf" data-idx="${idx}" placeholder="수행평가 기록">${st.perf || ""}</textarea></td>
             <td>
               <div class="cell-toolbar"><button type="button" class="play-select-btn" data-action="open-modal" data-idx="${idx}">▶ 역량·정의 선택</button></div>
@@ -400,7 +453,7 @@ export function initRecordsStudio() {
               </select>
             </td>
             <td>
-              <div class="cell-toolbar"><button type="button" class="mini-btn" data-action="gen-one" data-idx="${idx}">✦ 생성</button><button type="button" class="mini-btn" data-action="to-final" data-idx="${idx}">→ 반영</button></div>
+              <div class="cell-toolbar"><button type="button" class="mini-btn" data-action="gen-one" data-idx="${idx}">✦ 생성</button><button type="button" class="mini-btn" data-action="to-final" data-idx="${idx}">→ 최종에 넣기</button></div>
               <div class="ai-box">${st.aiDraft || '<span class="muted">미생성</span>'}</div>
               <div class="byte-meter">${aiBytes} Bytes</div>
             </td>
@@ -411,12 +464,13 @@ export function initRecordsStudio() {
             <td class="center"><button type="button" class="del-btn" data-action="delete" data-idx="${idx}">🗑</button></td>
           </tr>`;
         }
-        return `<tr data-idx="${idx}">
+
+        return `<tr>
           <td class="center">${st.no}</td>
-          <td class="center"><strong>${st.name}</strong></td>
+          ${nameCell}
           <td>
             <div class="cell-toolbar"><button type="button" class="play-select-btn" data-action="open-modal" data-idx="${idx}">▶ 영역 선택</button></div>
-            <textarea class="cell-textarea" data-field="logs" data-idx="${idx}">${st.logs || ""}</textarea>
+            <textarea class="cell-textarea" data-field="logs" data-idx="${idx}" placeholder="행동특성·누가기록 입력">${st.logs || ""}</textarea>
           </td>
           <td>
             <div class="cell-toolbar"><button type="button" class="mini-btn" data-action="gen-one" data-idx="${idx}">✦ AI 문장 생성</button><button type="button" class="mini-btn" data-action="to-final" data-idx="${idx}">→ 최종에 넣기</button></div>
@@ -424,7 +478,7 @@ export function initRecordsStudio() {
             <div class="byte-meter">${aiBytes} Bytes</div>
           </td>
           <td>
-            <textarea class="cell-textarea" data-field="finalText" data-idx="${idx}">${st.finalText || ""}</textarea>
+            <textarea class="cell-textarea" data-field="finalText" data-idx="${idx}" placeholder="최종에 넣기 또는 직접 작성">${st.finalText || ""}</textarea>
             <div class="byte-meter">${finalBytes} Bytes</div>
           </td>
           <td class="center"><button type="button" class="del-btn" data-action="delete" data-idx="${idx}">🗑</button></td>
@@ -435,13 +489,27 @@ export function initRecordsStudio() {
     document.getElementById("rec-gen-all")?.addEventListener("click", async () => {
       for (let i = 0; i < currentStudents().length; i++) await generateOne(i);
     });
+
+    document.getElementById("rec-paste-all")?.addEventListener("click", async () => {
+      const list = currentStudents();
+      let count = 0;
+      list.forEach((s) => {
+        if ((s.aiDraft || "").trim()) {
+          s.finalText = s.aiDraft;
+          count++;
+        }
+      });
+      await persistLocal(`${count}명 최종 반영됨`);
+      render();
+    });
+
     document.getElementById("rec-copy-all")?.addEventListener("click", async () => {
       const txt = currentStudents()
-        .map((s) => `${s.no} ${s.name}\t${(s.finalText || s.aiDraft || "").replace(/\s+/g, " ").trim()}`)
+        .map((s) => `${s.no} ${s.name}\t${(s.finalText || "").replace(/\s+/g, " ").trim()}`)
         .join("\n");
-      if (!txt.trim()) return;
+      if (!txt.trim()) return alert("복사할 최종 문장이 없습니다.");
       await navigator.clipboard?.writeText(txt);
-      alert("최종 작성 문장을 일괄 복사했습니다.");
+      alert("선생님 최종 작성 문장을 일괄 복사했습니다.");
     });
   };
 
@@ -565,31 +633,43 @@ export function initRecordsStudio() {
       await persistLocal("최종 반영됨");
       render();
     } else if (btn.dataset.action === "open-modal") {
-      state.modalTarget = { mode: activeSubTab, idx };
-      state.selectedChips = new Set();
-      document.getElementById("rec-modal-title").textContent =
-        activeSubTab === "subject"
-          ? `${state.subject} 역량·정의적 특성 선택 — ${st.no}번 ${st.name}`
-          : `행동특성 선택 — ${st.no}번 ${st.name}`;
-      document.getElementById("rec-modal-text").value = st.logs || "";
+      const isSubject = activeSubTab === "subject";
+      const groups = isSubject
+        ? {
+            [`${state.subject} 교과역량`]: SUBJECT_COMPETENCIES[state.subject] || [],
+            "정의적 측면": AFFECTIVE_TRAITS,
+          }
+        : BEHAVIOR_CATEGORIES;
 
-      const groups =
-        activeSubTab === "subject"
-          ? {
-              [`${state.subject} 교과역량`]: SUBJECT_COMPETENCIES[state.subject] || [],
-              "정의적 측면": AFFECTIVE_TRAITS,
-            }
-          : BEHAVIOR_CATEGORIES;
+      const pool = Object.values(groups).flat();
+      const parsed = splitExistingChipsAndBase(st.logs || "", pool);
+
+      state.modalTarget = { mode: activeSubTab, idx };
+      state.modalBaseText = parsed.baseText;
+      state.selectedChips = parsed.selectedChips;
+
+      document.getElementById("rec-modal-title").textContent = isSubject
+        ? `${state.subject} 역량·정의적 특성 선택 — ${st.no}번 ${st.name}`
+        : `행동특성 선택 — ${st.no}번 ${st.name}`;
 
       document.getElementById("rec-chip-groups").innerHTML = Object.entries(groups)
         .map(
           ([cat, chips]) => `
           <div class="chip-group">
             <div class="chip-group-title">${cat}</div>
-            <div class="chip-list">${chips.map((c) => `<button type="button" class="beh-chip" data-chip="${c}">${c}</button>`).join("")}</div>
+            <div class="chip-list">
+              ${chips
+                .map((c) => {
+                  const active = state.selectedChips.has(c) ? " selected" : "";
+                  return `<button type="button" class="beh-chip${active}" data-chip="${escapeAttr(c)}">${c}</button>`;
+                })
+                .join("")}
+            </div>
           </div>`
         )
         .join("");
+
+      document.getElementById("rec-modal-text").value = composeModalText();
       selectModal.style.display = "flex";
     }
   });
@@ -605,14 +685,19 @@ export function initRecordsStudio() {
       state.selectedChips.add(val);
       chip.classList.add("selected");
     }
-    const ta = document.getElementById("rec-modal-text");
-    const chosen = Array.from(state.selectedChips).join(", ");
-    ta.value = ta.value.trim() ? `${ta.value.trim()}\n${chosen}` : chosen;
+    document.getElementById("rec-modal-text").value = composeModalText();
+  });
+
+  document.getElementById("rec-modal-clear").addEventListener("click", () => {
+    state.selectedChips.clear();
+    selectModal.querySelectorAll(".beh-chip.selected").forEach((c) => c.classList.remove("selected"));
+    document.getElementById("rec-modal-text").value = state.modalBaseText;
   });
 
   document.getElementById("rec-modal-close").addEventListener("click", () => {
     selectModal.style.display = "none";
   });
+
   document.getElementById("rec-modal-apply").addEventListener("click", async () => {
     const t = state.modalTarget;
     if (!t) return;

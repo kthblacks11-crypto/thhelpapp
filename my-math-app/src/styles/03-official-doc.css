@@ -170,3 +170,16 @@
     min-height: 320px;
   }
 }
+
+/* 공문 기안문 좌우 에디터 높이·폭 확대 */
+#section-official-doc .official-split {
+  grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+  gap: 16px;
+}
+
+#section-official-doc .official-pane textarea,
+#section-official-doc .official-output {
+  min-height: 540px;
+  font-size: 1rem;
+  line-height: 1.7;
+}

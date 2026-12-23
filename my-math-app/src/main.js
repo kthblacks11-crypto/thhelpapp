@@ -1,5 +1,5 @@
-import "./core/auth-guard.js";
-import { initDashboard } from "./features/01-dashboard.js";
+import { initAuthGuard, handleLogin, handleLogout, handleDeleteAccount } from "./core/auth-guard.js";
+import { openSettings, closeSettings, saveApiKey } from "./core/worker-client.js";
 import { initRecordsStudio } from "./features/02-records-studio.js";
 import { initOfficialDoc } from "./features/03-official-doc.js";
 import { initSlidesBuilder } from "./features/04-slides-builder.js";
@@ -11,7 +11,9 @@ function setupNavigation() {
   document.querySelectorAll("#workspace-nav .tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const target = btn.dataset.section;
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll("#workspace-nav .tab-btn").forEach((b) =>
+        b.classList.toggle("active", b === btn)
+      );
       document.querySelectorAll(".workspace-section").forEach((sec) => {
         sec.classList.toggle("active", sec.id === `section-${target}`);
       });
@@ -21,11 +23,19 @@ function setupNavigation() {
 
 document.addEventListener("DOMContentLoaded", () => {
   setupNavigation();
-  initDashboard();
-  initRecordsStudio();
+
+  document.getElementById("open-api-settings-btn")?.addEventListener("click", openSettings);
+  document.getElementById("close-settings-btn")?.addEventListener("click", closeSettings);
+  document.getElementById("save-api-key-btn")?.addEventListener("click", saveApiKey);
+  document.getElementById("login-btn")?.addEventListener("click", handleLogin);
+  document.getElementById("logout-btn")?.addEventListener("click", handleLogout);
+  document.getElementById("delete-account-btn")?.addEventListener("click", handleDeleteAccount);
+
   initOfficialDoc();
+  initRecordsStudio();
   initSlidesBuilder();
   initClassroomOps();
   initPromptVault();
   initSettingsAndVoucher();
+  initAuthGuard();
 });

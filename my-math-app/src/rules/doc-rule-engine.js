@@ -1,15 +1,55 @@
+const ORTHO_CHECKS = [
+  { pattern: /워크샵/g, msg: "표기 점검: '워크샵' → '워크숍'" },
+  { pattern: /레크레이션/g, msg: "표기 점검: '레크레이션' → '레크리에이션'" },
+  { pattern: /리더쉽/g, msg: "표기 점검: '리더십' 표기 확인" },
+  { pattern: /플랜카드|플랑카드|프랭카드/g, msg: "표기 점검: '플래카드' 표기 확인" },
+  { pattern: /역활/g, msg: "표기 점검: '역할' 표기 확인" },
+  { pattern: /차질없이/g, msg: "띄어쓰기 점검: '차질 없이'" },
+  { pattern: /기한내/g, msg: "띄어쓰기 점검: '기한 내'" },
+];
+
 export function runClientDocChecks(text = "") {
+  const src = String(text || "");
   const issues = [];
-  if (/워크샵|레크레이션|리더쉽|플랜카드|플랑카드|역활/.test(text)) {
-    issues.push("어문 규범 표기 점검 필요(워크숍/레크리에이션/리더십/역할 등)");
+
+  ORTHO_CHECKS.forEach(({ pattern, msg }) => {
+    if (pattern.test(src)) issues.push(msg);
+  });
+
+  if (/붙임\s*1\./.test(src) && !/붙임\s*2\./.test(src)) {
+    issues.push("붙임 1개일 때 연번(1.) 생략 여부 확인");
   }
-  if (/붙임\s*1\./.test(text) && !/붙임\s*2\./.test(text)) {
-    issues.push("붙임이 1개일 때는 연번(1.) 생략 검토");
+  if (/(교육장님|교장선생님)/.test(src)) {
+    issues.push("공문 존칭 사용 여부 확인(민원 회신 외 지양)");
   }
+  if (/\d{4}\.\s*0\d\./.test(src)) {
+    issues.push("날짜 0 생략 형식 점검(예: 2026.12.23.)");
+  }
+
   return issues;
 }
 
-export function calcVoucherTotals(items = []) {
-  const total = items.reduce((sum, it) => sum + (Number(it.qty) || 0) * (Number(it.unitPrice) || 0), 0);
-  return { total, count: items.length };
+export function calcVoucherTotals(items = [], budgetCap = null) {
+  const normalized = (items || []).map((it) => {
+    const qty = Number(it.qty) || 0;
+    const unitPrice = Number(it.unitPrice) || 0;
+    return {
+      name: String(it.name || "").trim(),
+      qty,
+      unitPrice,
+      subtotal: qty * unitPrice,
+    };
+  });
+
+  const total = normalized.reduce((acc, row) => acc + row.subtotal, 0);
+  const cap = budgetCap === null || budgetCap === undefined ? null : Number(budgetCap) || 0;
+  const remaining = cap === null ? null : cap - total;
+
+  return {
+    items: normalized,
+    count: normalized.length,
+    total,
+    remaining,
+    isOverBudget: remaining !== null && remaining < 0,
+  };
 }

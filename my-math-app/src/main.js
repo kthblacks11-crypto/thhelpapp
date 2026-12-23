@@ -39,3 +39,11 @@ document.addEventListener("DOMContentLoaded", () => {
   initSettingsAndVoucher();
   initAuthGuard();
 });
+import "./style.css";
+import "./styles/01-dashboard.css";
+import "./styles/02-records-studio.css";
+import "./styles/03-official-doc.css";
+import "./styles/04-slides-builder.css";
+import "./styles/05-classroom-ops.css";
+import "./styles/06-prompt-vault.css";
+import "./styles/07-settings-voucher.css";

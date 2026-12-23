@@ -39,6 +39,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initSettingsAndVoucher();
   initAuthGuard();
 });
+
 import "./style.css";
 import "./styles/01-dashboard.css";
 import "./styles/02-records-studio.css";

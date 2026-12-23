@@ -38,21 +38,30 @@ const MODE_META = {
   },
 };
 
+// [수정 후] formatResultPayload (백엔드 candidates JSON 문자열까지 안전 파싱)
 function formatResultPayload(res) {
-  if (res.json && typeof res.json === "object" && res.json.draftText) {
+  let parsed = (res && res.json && typeof res.json === "object") ? res.json : null;
+
+  if (!parsed && res && Array.isArray(res.candidates)) {
+    const rawText = res.candidates[0]?.content?.parts?.[0]?.text || "";
+    const cleaned = rawText.replace(/```json\n?/gi, "").replace(/```/g, "").trim();
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch (_) {
+      return { draftText: cleaned, missingItems: [], changes: [], violations: [] };
+    }
+  }
+
+  if (parsed && typeof parsed === "object") {
     return {
-      draftText: res.json.draftText,
-      missingItems: Array.isArray(res.json.missingItems) ? res.json.missingItems : [],
-      changes: Array.isArray(res.json.changes) ? res.json.changes : [],
-      violations: Array.isArray(res.json.violations) ? res.json.violations : [],
+      draftText: parsed.draftText || res.text || "",
+      missingItems: Array.isArray(parsed.missingItems) ? parsed.missingItems : [],
+      changes: Array.isArray(parsed.changes) ? parsed.changes : [],
+      violations: Array.isArray(parsed.violations) ? parsed.violations : [],
     };
   }
-  return {
-    draftText: res.text || "",
-    missingItems: [],
-    changes: [],
-    violations: [],
-  };
+
+  return { draftText: res?.text || "", missingItems: [], changes: [], violations: [] };
 }
 
 export function initOfficialDoc() {
@@ -149,19 +158,33 @@ export function initOfficialDoc() {
     statusEl.textContent = "처리 중...";
 
     try {
-      const res = await postWorker({
-        action: mode,
-        rulesOverride: ["rule1", "rule2", "rule4", "rule5", "official_format"],
-        payload: {
+      // [수정 후] postWorker 호출 (백엔드 최상위 호환 + 경과 시간 표시)
+      const startedAt = Date.now();
+      const timerId = setInterval(() => {
+        statusEl.textContent = `처리 중... (${Math.floor((Date.now() - startedAt) / 1000)}초)`;
+      }, 1000);
+
+      let res;
+      try {
+        res = await postWorker({
+          action: mode,
           draftText: masked,
+// [수정 후] 모드별 규칙을 명확히 분리 (보완도 과잉 규칙 제외)
+          rulesOverride: mode === "validate_doc"
+            ? ["rule1", "rule2", "rule4", "rule5"]
+            : mode === "fill_missing"
+              ? ["rule1", "rule2", "rule5", "official_format"]
+              : ["rule1", "rule2", "official_format"],
           context: {
             mode,
             docKind: "official_draft_only",
             excludePlanBody: true,
             formatVersion: "2026-pdf-draft",
           },
-        },
-      });
+        });
+      } finally {
+        clearInterval(timerId);
+      }
 
       const formatted = formatResultPayload(res);
       hasConverted = true;

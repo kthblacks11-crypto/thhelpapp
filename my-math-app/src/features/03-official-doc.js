@@ -57,44 +57,6 @@ function calcLineStrokeCount(line) {
   return count;
 }
 
-function getStrokeStats(text) {
-  const lines = String(text || "").split("\n");
-  const counts = lines.map(calcLineStrokeCount);
-  const maxLine = counts.length ? Math.max(...counts) : 0;
-  const overLines = counts.filter((c) => c > 80).length;
-  return { lineCount: lines.length, maxLine, overLines };
-}
-
-function extractMarkdownTables(text) {
-  const lines = String(text || "").split("\n");
-  const tables = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    if (lines[i].trim().startsWith("|") && lines[i].trim().endsWith("|")) {
-      const block = [];
-      while (i < lines.length && lines[i].trim().startsWith("|") && lines[i].trim().endsWith("|")) {
-        block.push(lines[i].trim());
-        i++;
-      }
-      if (block.length >= 2) {
-        const parseRow = (rowStr) =>
-          rowStr
-            .slice(1, -1)
-            .split("|")
-            .map((c) => c.trim());
-        const headers = parseRow(block[0]);
-        const isSep = /^[\s\-:|]+$/.test(block[1]);
-        const rows = (isSep ? block.slice(2) : block.slice(1)).map(parseRow);
-        tables.push({ caption: "", headers, rows, endMark: "끝." });
-      }
-    } else {
-      i++;
-    }
-  }
-  return tables;
-}
-
 function buildTableHtml(table) {
   const ths = (table.headers || []).map((h) => `<th style="border:1px solid #334155;padding:6px 8px;background:#f1f5f9;">${escapeHtml(h)}</th>`).join("");
   const trs = (table.rows || [])

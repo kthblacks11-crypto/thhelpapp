@@ -183,3 +183,13 @@
   font-size: 1rem;
   line-height: 1.7;
 }
+
+
+.doc-mode-btn { padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; cursor: pointer; font-weight: 600; }
+.doc-mode-btn.is-active { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+.official-subbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+.official-pane-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.doc-metrics { font-size: 0.78rem; color: #64748b; }
+.doc-row-hint { font-size: 0.82rem; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; }
+.doc-table-preview { margin-top: 10px; overflow-x: auto; }
+.doc-hwpx-note { margin-top: 8px; font-size: 0.78rem; color: #64748b; }
